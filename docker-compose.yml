@@ -1,6 +1,6 @@
 services:
   app:
-    image: registry.phoenixtech.web.id/bacco-backend:latest
+    image: ghcr.io/wildan190/bacco-backend:latest
     container_name: bacco-backend
     restart: unless-stopped
     env_file:

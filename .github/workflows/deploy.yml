@@ -9,15 +9,15 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 env:
-  # Registry lokal (Coolify one-click "Docker Registry" service di VPS)
-  REGISTRY: registry.phoenixtech.web.id
-  IMAGE_NAME: registry.phoenixtech.web.id/bacco-backend
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
 
 jobs:
   build-and-push:
-    name: Build & Push ke Registry Lokal
+    name: Build Docker Image in GitHub Actions
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -26,12 +26,18 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in ke Registry Lokal
+      - name: Log in to GitHub Container Registry (GHCR)
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ secrets.REGISTRY_USERNAME }}
-          password: ${{ secrets.REGISTRY_PASSWORD }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lowercase Image Name
+        id: image_tag
+        run: |
+          IMAGE_LOWER=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=$IMAGE_LOWER" >> $GITHUB_OUTPUT
 
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v5
@@ -40,8 +46,8 @@ jobs:
           file: ./Dockerfile
           push: true
           tags: |
-            ${{ env.IMAGE_NAME }}:latest
-            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ steps.image_tag.outputs.image }}:latest
+            ${{ steps.image_tag.outputs.image }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -54,7 +60,7 @@ jobs:
         env:
           COOLIFY_SECRET: ${{ secrets.COOLIFY_DEPLOY_SECRET }}
         run: |
-          echo "🚀 Image berhasil di-push ke registry lokal!"
+          echo "🚀 Image berhasil di-build di GitHub Actions!"
           echo "📡 Mengirim sinyal ke Coolify untuk pull image & restart container..."
 
           RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "https://coolify.phoenixtech.web.id/api/v1/deploy?uuid=pq7c1alsxtbzru2iyhbl1kcv&force=false" \
@@ -69,7 +75,7 @@ jobs:
           echo "Response Body: $BODY"
 
           if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
-            echo "✅ Coolify berhasil diperintahkan untuk deploy (hanya pull image dari registry lokal)!"
+            echo "✅ Coolify berhasil diperintahkan untuk deploy (hanya pull image, tanpa compile di VPS)!"
           else
             echo "❌ Gagal memicu Coolify deploy (HTTP $HTTP_CODE)"
             exit 1
