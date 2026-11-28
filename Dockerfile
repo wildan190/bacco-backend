@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM public.ecr.aws/docker/library/php:8.4-fpm-alpine
+# Pin ke rilis PHP 8.4.27 untuk menutup CVE-2026-109618 & CVE-2026-109619 (PHP2Shell RCE).
+# Jangan turunkan di bawah 8.4.27 selama branch 8.4 (fixed: 8.2.35 / 8.3.36 / 8.4.27 / 8.5.12).
+FROM public.ecr.aws/docker/library/php:8.4.27-fpm-alpine
 
 # Set working directory
 WORKDIR /var/www/html
