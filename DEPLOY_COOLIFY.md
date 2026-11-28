@@ -10,16 +10,16 @@ Arsitektur ini memindahkan **100% proses build & kompilasi Docker ke GitHub Acti
 flowchart LR
     A[git push master] --> B[GitHub Actions]
     B --> C[Build Docker Image di Cloud GitHub]
-    C --> D[Push Image ke ghcr.io]
+    C --> D[Push Image ke Docker Registry Lokal VPS]
     D --> E[Trigger Webhook Coolify]
-    E --> F[Coolify VPS: docker pull & run]
+    E --> F[Coolify VPS: docker pull dari registry lokal & run]
 ```
 
 1. Anda melakukan `git push origin master`.
 2. **GitHub Actions** (`.github/workflows/deploy.yml`) otomatis berjalan:
    - Mengambil source code.
    - Melakukan `docker build` (Composer install, PHP extensions, Nginx, dll) menggunakan CPU/RAM milik GitHub (gratis 2 Core CPU & 7GB RAM).
-   - Mem-push image yang sudah jadi ke **GitHub Container Registry (`ghcr.io/wildan190/bacco-backend:latest`)**.
+   - Mem-push image yang sudah jadi ke **Docker Registry lokal di VPS (`registry.phoenixtech.web.id/bacco-backend:latest`)**.
 3. Setelah push image selesai, GitHub Actions memanggil webhook API Coolify.
 4. **Coolify di VPS hanya mendownload (pull) image yang sudah jadi lalu me-restart container**.
    - Waktu deploy di VPS: **< 10 detik**.
@@ -37,7 +37,7 @@ Di `docker-compose.yml`, service `app` sudah diarahkan langsung ke image:
 ```yaml
 services:
   app:
-    image: ghcr.io/wildan190/bacco-backend:latest
+    image: registry.phoenixtech.web.id/bacco-backend:latest
 ```
 Coolify otomatis hanya menjalankan `docker compose pull && docker compose up -d`.
 
@@ -46,25 +46,41 @@ Coolify otomatis hanya menjalankan `docker compose pull && docker compose up -d`
 2. Pada bagian **Build Pack**, pilih **Docker Image** (bukan Dockerfile / Nixpacks).
 3. Masukkan nama image:
    ```
-   ghcr.io/wildan190/bacco-backend:latest
+   registry.phoenixtech.web.id/bacco-backend:latest
    ```
 
 ---
 
-## 3. Pengaturan Autodeploy & GitHub Container Registry
+## 3. Setup Docker Registry Lokal & Autodeploy
 
-### A. Matikan Webhook Otomatis di GitHub Repo
+### A. Buat Docker Registry di Coolify
+1. Di Coolify: **+ New** -> **Docker Registry** (one-click service). Ini menjalankan `registry:3` dengan volume persisten `registry-data`.
+2. Set domain publik, mis. `registry.phoenixtech.web.id` (buat DNS A record ke IP VPS). Coolify otomatis menerbitkan sertifikat TLS Let's Encrypt.
+3. Buka service tersebut -> salin kredensial yang di-generate Coolify (variabel `REGISTRY_USERNAME` dan `REGISTRY_PASSWORD`).
+
+### B. Izinkan Coolify Pull dari Registry Lokal
+1. Sidebar **Registries** (atau **Servers -> [server] -> Registries**) -> **Log in**.
+2. Pilih provider **custom registry** -> Registry: `registry.phoenixtech.web.id`, isi username & password dari langkah A.3.
+3. Klik **Log in** (Coolify menjalankan `docker login` untuk user server).
+
+### C. Simpan Kredensial untuk GitHub Actions
+Di repo GitHub -> **Settings -> Secrets and variables -> Actions**, tambahkan:
+- `REGISTRY_USERNAME`
+- `REGISTRY_PASSWORD`
+
+### D. Matikan Webhook Otomatis di GitHub Repo
 Agar Coolify tidak langsung deploy saat push biasa (harus menunggu build di GitHub Actions selesai dulu):
 1. Buka repo GitHub: [github.com/wildan190/bacco-backend](https://github.com/wildan190/bacco-backend)
 2. Masuk ke **Settings** -> **Webhooks**.
 3. Jika ada webhook bawaan yang mengarah ke `coolify.phoenixtech.web.id`, **hapus / uncheck event push**.
 4. Di Dashboard Coolify, pastikan opsi **Auto Deploy** posisi **OFF**.
 
-### B. Pastikan Package GHCR Dapat Ditarik oleh Coolify
-Secara default, paket baru di GitHub Packages (`ghcr.io`) mungkin berstatus *Private*.
-Agar Coolify bisa pull tanpa kendala:
-- **Opsi 1 (Paling Mudah)**: Setelah build pertama di GitHub Actions selesai, buka repo GitHub -> klik **Packages** (di kanan halaman repo) -> pilih `bacco-backend` -> **Package Settings** -> ubah visibility menjadi **Public**.
-- **Opsi 2**: Atau di Coolify menu **Settings -> Docker Registries**, tambahkan `ghcr.io` dengan username GitHub dan Personal Access Token (PAT).
+### E. (Opsional) Pull Benar-benar Lokal
+Agar `docker compose pull` di VPS tidak keluar ke internet (hairpin NAT), tambahkan baris berikut di `/etc/hosts` VPS:
+```
+127.0.0.1 registry.phoenixtech.web.id
+```
+Dengan begitu pull image dibaca dari storage registry yang ada di VPS yang sama.
 
 ---
 
@@ -74,3 +90,4 @@ Agar Coolify bisa pull tanpa kendala:
 - **Total CPU**: Terkunci **< 1.0 Core** (Max 0.70 Core di App).
 - **Queue Worker**: 1 Worker (`numprocs=1`), istirahat 1 detik tiap job (`--rest=1`), memory limit 64MB.
 - **Redis**: Dibatasi `--maxmemory 48mb` dan policy `allkeys-lru` (RDB snapshot dimatikan agar hemat memori).
+- **Registry lokal**: service `registry:3` + volume `registry-data`. Storage bertambah seiring image/tag yang masuk, jadi lakukan retensi/cleanup berkala dan ikutkan `registry-data` ke backup.
