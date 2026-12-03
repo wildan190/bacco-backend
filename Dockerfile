@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 # Pin ke rilis PHP 8.4.27 untuk menutup CVE-2026-109618 & CVE-2026-109619 (PHP2Shell RCE).
 # Jangan turunkan di bawah 8.4.27 selama branch 8.4 (fixed: 8.2.35 / 8.3.36 / 8.4.27 / 8.5.12).
-FROM public.ecr.aws/docker/library/php:8.4.27-fpm-alpine
+# Base image diambil dari Docker Hub official: pull image publik tidak dihitung rate-limit
+# pada GitHub-hosted runner, berbeda dengan public.ecr.aws yang sering balas 429 (Data limit exceeded).
+FROM php:8.4.27-fpm-alpine
 
 # Set working directory
 WORKDIR /var/www/html
@@ -24,8 +26,8 @@ RUN install-php-extensions \
     opcache \
     pcntl
 
-# 3. Salin binary Composer langsung dari mirror AWS ECR (bebas rate-limit)
-COPY --from=public.ecr.aws/docker/library/composer:2 /usr/bin/composer /usr/bin/composer
+# 3. Salin binary Composer dari image official Docker Hub (pull publik bebas rate-limit di GitHub-hosted runner)
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_MEMORY_LIMIT=-1
