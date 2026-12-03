@@ -36,6 +36,9 @@ services:
       AWS_ENDPOINT: "${AWS_ENDPOINT:-https://s3.nevaobjects.id}"
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       RUN_MIGRATIONS: "true"
+    volumes:
+      # Foto di-staging di lokal dulu sebelum didorong ke object storage.
+      - app_storage:/var/www/html/storage/app/public
     deploy:
       resources:
         limits:
@@ -112,6 +115,7 @@ services:
 volumes:
   mysql_data:
   redis_data:
+  app_storage:
 
 networks:
   bacco-network:

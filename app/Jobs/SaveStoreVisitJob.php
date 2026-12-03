@@ -4,15 +4,12 @@ namespace App\Jobs;
 
 use App\Models\StoreVisit;
 use App\Models\VisitSchedule;
-use App\Support\PhotoStorage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 class SaveStoreVisitJob implements ShouldQueue
 {
@@ -40,23 +37,6 @@ class SaveStoreVisitJob implements ShouldQueue
      */
     public function handle(): StoreVisit
     {
-        // Legacy safety net: photos uploaded by older deployments lived on the local
-        // "public" disk while URLs are served from another disk (e.g. s3). Move them
-        // across. New uploads already target the URL disk, so this is a no-op for them.
-        $photoDisk = PhotoStorage::disk();
-        $path = $this->data['photo_path'] ?? null;
-        if ($path && $photoDisk !== 'public' && Storage::disk('public')->exists($path)) {
-            try {
-                $stream = Storage::disk('public')->readStream($path);
-                if ($stream) {
-                    Storage::disk($photoDisk)->writeStream($path, $stream, ['visibility' => 'public']);
-                }
-                Storage::disk('public')->delete($path);
-            } catch (\Throwable $e) {
-                Log::warning('Photo sync in SaveStoreVisitJob: ' . $e->getMessage());
-            }
-        }
-
         if (! empty($this->data['client_uuid'])) {
             $existing = StoreVisit::where('client_uuid', $this->data['client_uuid'])->first();
             if ($existing) {

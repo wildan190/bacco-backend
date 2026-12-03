@@ -13,24 +13,22 @@ class ImageService
     /**
      * Compress an uploaded image (or raw binary string) and store it.
      * Uses GD: auto-EXIF rotation, downscale to maxDim×maxDim, JPEG quality 70.
-     * Defaults to the disk PhotoStorage uses to build public URLs, so the file
-     * always lives on the same disk the app advertises.
+     * The photo is written to the local staging disk first; a background job
+     * forwards it to the cloud disk later, so uploads never fail when object
+     * storage is unavailable.
      *
-     * @param  UploadedFile|string  $file   Uploaded file or raw binary
-     * @param  string               $folder Folder inside the disk (e.g. 'stores', 'visits')
-     * @param  string|null          $disk   Storage disk — null means use PhotoStorage::disk()
-     * @param  int                  $maxDim Max width/height in pixels (default 1200)
+     * @param  UploadedFile|string  $file    Uploaded file or raw binary
+     * @param  string               $folder  Folder inside the disk (e.g. 'stores', 'visits')
+     * @param  int                  $maxDim  Max width/height in pixels (default 1200)
      * @param  int                  $quality JPEG quality 1–100 (default 70)
      * @return string|null          Relative path stored, or null on empty input
      */
     public function compressAndStore(
         UploadedFile|string $file,
         string $folder = 'images',
-        ?string $disk = null,
         int $maxDim = 1200,
         int $quality = 70,
     ): ?string {
-        $disk ??= PhotoStorage::disk();
         $fileName = $folder.'/'.Str::uuid().'.jpg';
 
         $binary = $file instanceof UploadedFile ? file_get_contents($file->getRealPath()) : $file;
@@ -91,18 +89,14 @@ class ImageService
 
         // Could not decode/compress (e.g. unsupported format): store the original bytes as-is.
         if ($payload === null) {
-            if ($file instanceof UploadedFile) {
-                return $file->store($folder, $disk);
-            }
-
             $payload = $binary;
         }
 
-        return PhotoStorage::put($fileName, $payload, $disk);
+        return PhotoStorage::put($fileName, $payload);
     }
 
     /**
-     * Delete an image from a disk.
+     * Delete an image from every disk it may live on (staging + cloud).
      *
      * The deletion is attempted directly instead of checking existence first,
      * because some S3-compatible providers (e.g. Neva Objects) answer HEAD
@@ -115,12 +109,14 @@ class ImageService
             return;
         }
 
-        $disk ??= PhotoStorage::disk();
+        $disks = array_unique(array_filter([$disk ?? PhotoStorage::disk(), PhotoStorage::stagingDisk()]));
 
-        try {
-            Storage::disk($disk)->delete($path);
-        } catch (\Throwable $e) {
-            Log::warning("ImageService::delete failed on disk [{$disk}]: " . $e->getMessage());
+        foreach ($disks as $target) {
+            try {
+                Storage::disk($target)->delete($path);
+            } catch (\Throwable $e) {
+                Log::warning("ImageService::delete failed on disk [{$target}]: " . $e->getMessage());
+            }
         }
     }
 }

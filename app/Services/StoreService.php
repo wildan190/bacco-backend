@@ -104,7 +104,7 @@ class StoreService
                 'latitude'         => $data['latitude'] ?? null,
                 'longitude'        => $data['longitude'] ?? null,
                 'notes'            => $data['notes'] ?? null,
-                'photo_path'       => isset($data['photo']) ? $this->imageService->compressAndStore($data['photo'], 'stores', null) : null,
+                'photo_path'       => isset($data['photo']) ? $this->imageService->compressAndStore($data['photo'], 'stores') : null,
                 'assigned_sales_id'=> $assignedSalesId,
                 'schedule_frequency' => $isDaily ? 'daily' : null,
                 'created_by'       => $creator?->id,
@@ -180,7 +180,7 @@ class StoreService
                 if ($store->photo_path) {
                     $this->imageService->delete($store->photo_path);
                 }
-                $data['photo_path'] = $this->imageService->compressAndStore($data['photo'], 'stores', null);
+                $data['photo_path'] = $this->imageService->compressAndStore($data['photo'], 'stores');
             }
             unset($data['photo']); // Don't pass UploadedFile to mass-assignment
 

@@ -119,13 +119,12 @@ class VisitService
         }
 
         $photoPath = null;
-        // Store on the same disk PhotoStorage builds URLs from, so the visit photo
-        // is immediately reachable (no background copy to S3 required).
-        $photoDisk = PhotoStorage::disk();
+        // Stage the photo on the local disk first; a background job forwards it
+        // to object storage gradually, so the upload never fails when S3 is down.
         if (! empty($data['photo']) && $data['photo'] instanceof UploadedFile) {
-            $photoPath = $this->compressAndStorePhoto($data['photo'], $photoDisk);
+            $photoPath = $this->compressAndStorePhoto($data['photo']);
         } elseif (! empty($data['photo_base64'])) {
-            $photoPath = $this->saveBase64Photo($data['photo_base64'], $photoDisk);
+            $photoPath = $this->saveBase64Photo($data['photo_base64']);
         }
 
         $visitedAt = ! empty($data['visited_at']) ? $data['visited_at'] : now();
@@ -212,10 +211,10 @@ class VisitService
     /**
      * Store and compress an image file to reduce storage usage and speed up network transfer.
      * Scales image down to max 1200x1200 maintaining aspect ratio and compresses with quality 70.
+     * The photo is staged on the local disk; a background job later forwards it to the cloud.
      */
-    protected function compressAndStorePhoto(UploadedFile|string $file, ?string $disk = null): ?string
+    protected function compressAndStorePhoto(UploadedFile|string $file): ?string
     {
-        $disk ??= PhotoStorage::disk();
         $fileName = 'visits/'.Str::uuid().'.jpg';
 
         $binary = $file instanceof UploadedFile ? file_get_contents($file->getRealPath()) : $file;
@@ -282,20 +281,16 @@ class VisitService
 
         // Could not decode/compress (e.g. unsupported format): store the original bytes as-is.
         if ($payload === null) {
-            if ($file instanceof UploadedFile) {
-                return $file->store('visits', $disk);
-            }
-
             $payload = $binary;
         }
 
-        return PhotoStorage::put($fileName, $payload, $disk);
+        return PhotoStorage::put($fileName, $payload);
     }
 
     /**
-     * Save and compress base64 image data onto the given disk.
+     * Save and compress base64 image data onto the staging disk.
      */
-    protected function saveBase64Photo(string $base64String, ?string $disk = null): ?string
+    protected function saveBase64Photo(string $base64String): ?string
     {
         if (preg_match('/^data:image\/(\w+);base64,/', $base64String, $type)) {
             $data = substr($base64String, strpos($base64String, ',') + 1);
@@ -310,6 +305,6 @@ class VisitService
             }
         }
 
-        return $this->compressAndStorePhoto($data, $disk);
+        return $this->compressAndStorePhoto($data);
     }
 }
