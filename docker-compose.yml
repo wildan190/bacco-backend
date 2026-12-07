@@ -1,6 +1,7 @@
 services:
   app:
     image: ghcr.io/wildan190/bacco-backend:latest
+    pull_policy: always
     container_name: bacco-backend
     restart: unless-stopped
     env_file:
@@ -61,6 +62,7 @@ services:
 
   mysql:
     image: public.ecr.aws/docker/library/mysql:8.0
+    pull_policy: missing
     container_name: bacco-mysql
     restart: unless-stopped
     command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M --innodb-log-buffer-size=16M --max-connections=30
@@ -90,6 +92,7 @@ services:
 
   redis:
     image: public.ecr.aws/docker/library/redis:alpine
+    pull_policy: missing
     container_name: bacco-redis
     restart: unless-stopped
     command: redis-server --maxmemory 48mb --maxmemory-policy allkeys-lru --save "" --appendonly no
