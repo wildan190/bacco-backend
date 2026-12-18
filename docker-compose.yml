@@ -20,15 +20,11 @@ services:
       DB_DATABASE: "${DB_DATABASE:-db_bacco_sales_track_app}"
       DB_USERNAME: "${DB_USERNAME:-bacco_user}"
       DB_PASSWORD: "${DB_PASSWORD:-bacco_secret}"
-      LOG_CHANNEL: "${LOG_CHANNEL:-stack}"
-      LOG_STACK: "${LOG_STACK:-single,stderr}"
-      CACHE_STORE: redis
-      SESSION_DRIVER: database
-      QUEUE_CONNECTION: redis
-      REDIS_CLIENT: predis
-      REDIS_HOST: "${REDIS_HOST:-redis}"
-      REDIS_PORT: "${REDIS_PORT:-6379}"
-      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+      LOG_CHANNEL: "${LOG_CHANNEL:-daily}"
+      LOG_DAILY_DAYS: "${LOG_DAILY_DAYS:-3}"
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: sync
       FILESYSTEM_DISK: "${FILESYSTEM_DISK:-s3}"
       AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-IEGGKPLA14XPJHR2AZZV}"
       AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-1gabnDE08W1VoeLfXuVEkzPx6J4aXbQp7HLJJcgY}"
@@ -43,20 +39,19 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.70'
-          memory: 450M
+          cpus: '0.50'
+          memory: 256M
         reservations:
-          cpus: '0.10'
-          memory: 100M
+          cpus: '0.05'
+          memory: 64M
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://127.0.0.1/up || exit 1"]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 3
       start_period: 20s
     depends_on:
       - mysql
-      - redis
     networks:
       - bacco-network
 
@@ -65,18 +60,18 @@ services:
     pull_policy: missing
     container_name: bacco-mysql
     restart: unless-stopped
-    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M --innodb-log-buffer-size=16M --max-connections=30
+    command: --default-authentication-plugin=mysql_native_password --performance_schema=OFF --innodb-buffer-pool-size=64M --innodb-log-buffer-size=8M --max-connections=25 --table-open-cache=250 --thread-cache-size=4
     deploy:
       resources:
         limits:
-          cpus: '0.40'
-          memory: 220M
+          cpus: '0.35'
+          memory: 256M
         reservations:
-          cpus: '0.10'
-          memory: 100M
+          cpus: '0.05'
+          memory: 80M
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD:-bacco_root_secret} || exit 1"]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
       start_period: 20s
@@ -90,34 +85,8 @@ services:
     networks:
       - bacco-network
 
-  redis:
-    image: public.ecr.aws/docker/library/redis:alpine
-    pull_policy: missing
-    container_name: bacco-redis
-    restart: unless-stopped
-    command: redis-server --maxmemory 48mb --maxmemory-policy allkeys-lru --save "" --appendonly no
-    deploy:
-      resources:
-        limits:
-          cpus: '0.15'
-          memory: 64M
-        reservations:
-          cpus: '0.05'
-          memory: 16M
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 5s
-    volumes:
-      - redis_data:/data
-    networks:
-      - bacco-network
-
 volumes:
   mysql_data:
-  redis_data:
   app_storage:
 
 networks:

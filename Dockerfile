@@ -54,14 +54,15 @@ RUN mkdir -p storage/framework/cache/data \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# 9. Copy file konfigurasi server
+# 9. Copy file konfigurasi server & crontab ringan untuk schedule:run
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/supervisord.conf /etc/supervisord.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-custom.ini
 COPY docker/www.conf /usr/local/etc/php-fpm.d/zz-custom-pool.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN echo "*/5 * * * * su -s /bin/sh www-data -c 'php -d memory_limit=64M /var/www/html/artisan schedule:run >> /dev/null 2>&1'" > /etc/crontabs/root \
+    && chmod +x /usr/local/bin/entrypoint.sh
 
 EXPOSE 80
 

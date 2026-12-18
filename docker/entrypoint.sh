@@ -38,8 +38,9 @@ fi
 # 6. Jalankan package discovery dan cache konfigurasi hanya jika APP_KEY terisi
 php /var/www/html/artisan package:discover --ansi || true
 if [ -n "$APP_KEY" ] || grep -q "^APP_KEY=base64:" /var/www/html/.env 2>/dev/null; then
-    echo "==> Caching configuration..."
+    echo "==> Caching configuration and routes..."
     php /var/www/html/artisan config:cache || true
+    php /var/www/html/artisan route:cache || true
 else
     echo "WARNING: APP_KEY is empty! Skipping config:cache."
 fi

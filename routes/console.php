@@ -9,7 +9,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Gradually forward locally staged photos to object storage (≈5 files/minute).
+// Gradually forward locally staged photos to object storage (≈5 files/5 minutes).
 Schedule::job(new PushStagedPhotosJob)
-    ->everyMinute()
+    ->everyFiveMinutes()
     ->withoutOverlapping(10);
